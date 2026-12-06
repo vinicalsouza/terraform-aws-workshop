@@ -80,6 +80,11 @@ resource "aws_iam_role_policy_attachment" "lambda_logs" {
 # --- Função Lambda ---
 
 resource "aws_lambda_function" "hello" {
+  #checkov:skip=CKV_AWS_272: Code signing exige perfil no AWS Signer e bucket versionado; fora do escopo de um workshop introdutório.
+  #checkov:skip=CKV_AWS_116: A função é chamada de forma síncrona pelo API Gateway — DLQ só se aplica a invocações assíncronas; falhas voltam ao chamador.
+  #checkov:skip=CKV_AWS_115: Sem limite de concorrência reservada de propósito: é uma API de demonstração de baixo volume; em produção o limite pode ser definido.
+  #checkov:skip=CKV_AWS_117: A função não acessa nenhum recurso de VPC; colocá-la numa VPC só adicionaria custo e latência, sem benefício (boa prática neste caso é NÃO usar VPC).
+  #checkov:skip=CKV_AWS_50: X-Ray exigiria permissão adicional na role e custo de tracing; fora do escopo da demonstração (os logs do CloudWatch já estão habilitados pela role básica).
   function_name = "${var.project_name}-hello"
   description   = "Responde com um JSON de saudação (GET /hello)"
   role          = aws_iam_role.lambda.arn
@@ -116,12 +121,14 @@ resource "aws_apigatewayv2_integration" "lambda" {
 }
 
 resource "aws_apigatewayv2_route" "hello" {
+  #checkov:skip=CKV_AWS_309: Rota pública intencional: a API de demonstração (GET /hello) não expõe dados sensíveis e o teste com curl precisa funcionar sem credenciais.
   api_id    = aws_apigatewayv2_api.hello.id
   route_key = "GET /hello"
   target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
 }
 
 resource "aws_apigatewayv2_stage" "default" {
+  #checkov:skip=CKV_AWS_76: Access logging do API Gateway pode ser habilitado em produção; na demonstração, os logs de execução da Lambda no CloudWatch bastam.
   api_id      = aws_apigatewayv2_api.hello.id
   name        = "$default"
   auto_deploy = true
