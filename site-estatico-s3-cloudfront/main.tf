@@ -41,10 +41,39 @@ provider "aws" {
 # --- Bucket S3 (privado) ---
 
 resource "aws_s3_bucket" "site" {
+  #checkov:skip=CKV_AWS_145: Criptografia padrão SSE-S3 (AES-256) é suficiente para um site estático público; SSE-KMS exigiria política de chave para o CloudFront e custo extra, fora do escopo do workshop.
+  #checkov:skip=CKV_AWS_18: Access logging do S3 exigiria um segundo bucket de logs; fora do escopo desta demonstração introdutória.
+  #checkov:skip=CKV_AWS_144: Replicação cross-region é recurso de produção/DR, fora do escopo e do orçamento de um workshop.
+  #checkov:skip=CKV2_AWS_62: Não há consumidor de eventos do bucket neste projeto; notificações seriam infraestrutura sem uso.
   bucket = "${var.project_name}-site"
 
   tags = {
     Name = "${var.project_name}-site"
+  }
+}
+
+# Versionamento: protege contra exclusão/sobrescrita acidental dos arquivos
+resource "aws_s3_bucket_versioning" "site" {
+  bucket = aws_s3_bucket.site.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+# Higiene de custo: cancela uploads multipart abandonados após 7 dias
+resource "aws_s3_bucket_lifecycle_configuration" "site" {
+  bucket = aws_s3_bucket.site.id
+
+  rule {
+    id     = "abortar-uploads-incompletos"
+    status = "Enabled"
+
+    filter {}
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
   }
 }
 
@@ -85,7 +114,19 @@ resource "aws_cloudfront_origin_access_control" "site" {
   signing_protocol                  = "sigv4"
 }
 
+# Política gerenciada da AWS com os cabeçalhos de segurança (HSTS etc.)
+data "aws_cloudfront_response_headers_policy" "seguranca" {
+  name = "Managed-SecurityHeadersPolicy"
+}
+
 resource "aws_cloudfront_distribution" "site" {
+  #checkov:skip=CKV_AWS_86: Logging de acesso do CloudFront exigiria um bucket de logs dedicado; fora do escopo da demonstração.
+  #checkov:skip=CKV_AWS_68: WAF tem custo mensal por WebACL e está fora do escopo deste workshop introdutório; recomendado em produção.
+  #checkov:skip=CKV2_AWS_47: WAF não é usado neste projeto (ver CKV_AWS_68); a regra gerenciada de Log4j só se aplicaria com um WebACL associado.
+  #checkov:skip=CKV2_AWS_42: Certificado personalizado exige domínio próprio registrado; a demonstração usa o domínio padrão do CloudFront de propósito.
+  #checkov:skip=CKV_AWS_174: Com o certificado padrão do CloudFront, a política TLS é gerenciada pela AWS e navegadores modernos negociam TLS 1.2+; política personalizada exige certificado próprio.
+  #checkov:skip=CKV_AWS_310: Failover de origem exigiria um segundo bucket/região; fora do escopo de um site estático de demonstração.
+  #checkov:skip=CKV_AWS_374: Site público de demonstração, sem necessidade de restrição geográfica.
   enabled             = true
   default_root_object = "index.html"
   price_class         = "PriceClass_100" # mais barato: EUA, Canadá e Europa
@@ -102,6 +143,8 @@ resource "aws_cloudfront_distribution" "site" {
     target_origin_id = "s3-${aws_s3_bucket.site.id}"
 
     viewer_protocol_policy = "redirect-to-https"
+
+    response_headers_policy_id = data.aws_cloudfront_response_headers_policy.seguranca.id
 
     forwarded_values {
       query_string = false
