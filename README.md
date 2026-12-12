@@ -60,3 +60,8 @@ terraform apply -var="aws_region=us-east-1" -var="project_name=meu-projeto"
 - Tags em todos os recursos (`Projeto`, `Ambiente`, `Gerenciado`)
 - Menor privilégio: o bucket S3 só aceita leitura do CloudFront e a
   Lambda só tem permissão para escrever logs
+
+
+---
+
+© 2026 Vinícius Almendanha de Souza / Forja Tech — Todos os Direitos Reservados. Este repositório é uma demonstração de portfólio. O produto completo — pacote organizado com os projetos, guia prático e licença de uso para projetos próprios e de clientes — é o kit "Terraform AWS na Prática", disponível nas lojas oficiais. É proibida a revenda ou redistribuição do kit.
